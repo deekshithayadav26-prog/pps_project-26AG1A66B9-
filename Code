@@ -1,0 +1,212 @@
+/*
+ * Student Result Management System in C
+ * -------------------------------------
+ * Name       : Shyamakoora Deekshitha
+ * Roll No    : 26AG1A66B9
+ * Guide      : Ms. Bhargavi (Class Incharge)
+ * Department : CSE (Artificial Intelligence and Machine Learning)
+ * Course     : Programming for Problem Solving
+ *
+ * A menu-driven console program that stores student results
+ * (roll number, name, marks in 5 subjects) permanently in a binary
+ * file, calculates total / percentage / grade automatically and lets
+ * the user display or search the saved records.
+ */
+
+#include <stdio.h>
+#include <string.h>
+
+#define SUBJECTS  5
+#define FILE_NAME "students.dat"
+
+struct Student {
+    int   roll;
+    char  name[50];
+    float marks[SUBJECTS];
+    float total;
+    float percentage;
+    char  grade;
+};
+
+/* Discard whatever is left on the current input line */
+void clearInput(void) {
+    int c;
+    while ((c = getchar()) != '\n' && c != EOF)
+        ;
+}
+
+/* Read one integer safely; keeps asking until a valid number is typed.
+   Returns 0 if the input ended (EOF), otherwise 1. */
+int readInt(const char *prompt, int *value) {
+    while (1) {
+        printf("%s", prompt);
+        if (scanf("%d", value) == 1) {
+            clearInput();
+            return 1;
+        }
+        if (feof(stdin))
+            return 0;
+        printf("Invalid input! Please enter a number.\n");
+        clearInput();
+    }
+}
+
+/* Read marks between 0 and 100 */
+int readMarks(int subject, float *value) {
+    while (1) {
+        printf("Enter marks for Subject %d (out of 100): ", subject);
+        if (scanf("%f", value) == 1) {
+            clearInput();
+            if (*value >= 0 && *value <= 100)
+                return 1;
+            printf("Marks must be between 0 and 100!\n");
+        } else {
+            if (feof(stdin))
+                return 0;
+            printf("Invalid input! Please enter a number.\n");
+            clearInput();
+        }
+    }
+}
+
+/* Decide the grade from the percentage */
+char calcGrade(float p) {
+    if (p >= 90) return 'A';
+    else if (p >= 75) return 'B';
+    else if (p >= 60) return 'C';
+    else if (p >= 40) return 'D';
+    return 'F';
+}
+
+/* Print one student record */
+void printStudent(struct Student s) {
+    printf("\nRoll No    : %d", s.roll);
+    printf("\nName       : %s", s.name);
+    printf("\nMarks      : ");
+    for (int i = 0; i < SUBJECTS; i++)
+        printf("%.0f ", s.marks[i]);
+    printf("\nTotal      : %.2f / %d", s.total, SUBJECTS * 100);
+    printf("\nPercentage : %.2f%%", s.percentage);
+    printf("\nGrade      : %c\n", s.grade);
+}
+
+/* Check whether a roll number is already stored in the file */
+int rollExists(int roll) {
+    struct Student s;
+    FILE *fp = fopen(FILE_NAME, "rb");
+    if (fp == NULL)
+        return 0;
+    while (fread(&s, sizeof(struct Student), 1, fp) == 1) {
+        if (s.roll == roll) {
+            fclose(fp);
+            return 1;
+        }
+    }
+    fclose(fp);
+    return 0;
+}
+
+/* Option 1 : take input, calculate result and append it to the file */
+void addStudent(void) {
+    struct Student s;
+    FILE *fp;
+
+    if (!readInt("Enter Roll Number: ", &s.roll))
+        return;
+    if (rollExists(s.roll)) {
+        printf("Roll number %d already exists!\n", s.roll);
+        return;
+    }
+
+    printf("Enter Name: ");
+    if (fgets(s.name, sizeof(s.name), stdin) == NULL)
+        return;
+    s.name[strcspn(s.name, "\n")] = '\0';
+
+    s.total = 0;
+    for (int i = 0; i < SUBJECTS; i++) {
+        if (!readMarks(i + 1, &s.marks[i]))
+            return;
+        s.total += s.marks[i];
+    }
+    s.percentage = s.total / SUBJECTS;
+    s.grade = calcGrade(s.percentage);
+
+    fp = fopen(FILE_NAME, "ab");
+    if (fp == NULL) {
+        printf("Error opening file!\n");
+        return;
+    }
+    fwrite(&s, sizeof(struct Student), 1, fp);
+    fclose(fp);
+    printf("\nRecord saved successfully!\n");
+}
+
+/* Option 2 : read every record from the file and print it */
+void displayAll(void) {
+    struct Student s;
+    int count = 0;
+    FILE *fp = fopen(FILE_NAME, "rb");
+
+    if (fp == NULL) {
+        printf("No records found!\n");
+        return;
+    }
+    printf("\n----- ALL STUDENT RESULTS -----");
+    while (fread(&s, sizeof(struct Student), 1, fp) == 1) {
+        printStudent(s);
+        count++;
+    }
+    fclose(fp);
+    if (count == 0)
+        printf("\nNo records found!\n");
+    else
+        printf("\nTotal students: %d\n", count);
+}
+
+/* Option 3 : search a student by roll number */
+void searchStudent(void) {
+    struct Student s;
+    int roll, found = 0;
+    FILE *fp = fopen(FILE_NAME, "rb");
+
+    if (fp == NULL) {
+        printf("No records found!\n");
+        return;
+    }
+    if (!readInt("Enter Roll Number to search: ", &roll)) {
+        fclose(fp);
+        return;
+    }
+    while (fread(&s, sizeof(struct Student), 1, fp) == 1) {
+        if (s.roll == roll) {
+            printStudent(s);
+            found = 1;
+            break;
+        }
+    }
+    if (!found)
+        printf("Student with roll number %d not found.\n", roll);
+    fclose(fp);
+}
+
+int main(void) {
+    int choice;
+    do {
+        printf("\n===== STUDENT RESULT MANAGEMENT =====");
+        printf("\n1. Add Student");
+        printf("\n2. Display All Students");
+        printf("\n3. Search Student by Roll No");
+        printf("\n4. Exit\n");
+        if (!readInt("Enter your choice: ", &choice))
+            break;
+        switch (choice) {
+            case 1: addStudent();    break;
+            case 2: displayAll();    break;
+            case 3: searchStudent(); break;
+            case 4: printf("Exiting program...\n"); break;
+            default: printf("Invalid choice!\n");
+        }
+    } while (choice != 4);
+    return 0;
+}
